@@ -37,17 +37,19 @@
 @media (max-width: 559px) { .hrow { grid-template-columns: 1fr; gap: 2px; margin-bottom: 8px; } }
 #tip { position: fixed; z-index: 10; pointer-events: none; display: none; max-width: 240px; padding: 4px 8px; font-size: 12px;
   background: var(--text); color: var(--bg); border-radius: 6px; }
-label.f { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
-input[type=search] { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
-input[type=search]:focus-visible, button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.tw { overflow-x: auto; margin-top: 12px; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
-td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-td.n, th.n { text-align: right; }
-td.d { white-space: nowrap; }
-button.more { font: inherit; font-size: 12px; color: var(--text); background: var(--chip); border: 0; border-radius: 6px; padding: 6px 12px; margin-top: 12px; cursor: pointer; }
 .msg { color: var(--muted); }
+h3.sub { font-size: 14px; font-weight: 500; color: var(--text); margin: 40px 0 16px; }
+.jump { margin-top: 24px; }
+ul.find { margin: 0; padding-left: 18px; } ul.find li { margin-top: 8px; }
+.lc { display: block; width: 100%; height: auto; margin-top: 12px; }
+.lc .g { stroke: var(--line); stroke-width: 1; }
+.lc text { fill: var(--muted); font-size: 11px; }
+.lc .ln { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.lc .ch { stroke: var(--muted); stroke-width: 1; }
+.lc .pt { fill: var(--text); }
+.lc .ov { fill: transparent; touch-action: pan-y; cursor: crosshair; }
+.lc .ov:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.cap { color: var(--muted); font-size: 12px; margin-top: 12px; }
 ul.cav { margin: 0; padding-left: 18px; } ul.cav li { margin-top: 8px; }
 </style>
 </head>
@@ -61,25 +63,24 @@ ul.cav { margin: 0; padding-left: 18px; } ul.cav li { margin-top: 8px; }
 <p class="msg" id="err" role="alert" hidden style="margin-top:24px">Could not load data.json. Try reloading the page.</p>
 
 <div id="app" hidden>
+<ul class="pills jump" id="jump" aria-label="Jump to"></ul>
+
+<section id="findings"><h2>Key findings</h2><ul class="find" id="find"></ul></section>
+
 <div class="kpis" id="kpis"></div>
 
+<section id="backlog"><h2>Open shortages over time</h2><p class="take" id="t-backlog"></p><div id="backlog-chart"></div></section>
 <section id="c-year"><h2>Reports by start year</h2><p class="take" id="t-year"></p><div id="year"></div></section>
 <section id="c-reason"><h2>Why shortages happen</h2><p class="take" id="t-reason"></p><div id="reason"></div></section>
 <section id="c-atc"><h2>Therapeutic areas</h2><p class="take" id="t-atc"></p><div id="atc"></div></section>
-<section id="c-dur"><h2>How long shortages last</h2><p class="take" id="t-dur"></p><div id="dur"></div></section>
+<section id="c-dur"><h2>How long shortages last</h2><p class="take" id="t-dur"></p><div id="dur"></div>
+  <div id="route"><h3 class="sub">By route</h3><p class="take" id="t-route"></p><div id="route-chart"></div></div></section>
 
-<section id="active">
-  <h2>Active shortages</h2>
-  <p class="take" id="t-active"></p>
-  <label class="f" for="q">Filter by drug name</label>
-  <input type="search" id="q" autocomplete="off">
-  <div class="tw"><table>
-    <thead><tr><th>Drug</th><th class="n">Products</th><th class="n">Companies</th><th>Since</th><th>Main reason</th></tr></thead>
-    <tbody id="rows"></tbody>
-  </table></div>
-  <p class="msg" id="none" hidden>No drugs match.</p>
-  <button class="more" id="more" type="button"></button>
-</section>
+<section id="chronic"><h2>Chronic shortages</h2><p class="take" id="t-chronic"></p><div id="chronic-chart"></div><p class="cap" id="cap-chronic"></p></section>
+<section id="companies"><h2>Who reports shortages</h2><p class="take" id="t-companies"></p><div id="companies-chart"></div><p class="cap" id="cap-companies"></p></section>
+<section id="timeliness"><h2>Reporting timeliness</h2><p class="take" id="t-time"></p><div id="time-chart"></div></section>
+<section id="discontinued"><h2>Discontinuations</h2><p class="take" id="t-disc"></p><div id="disc-year"></div><h3 class="sub">Reasons</h3><div id="disc-reason"></div></section>
+
 
 <section id="method">
   <h2>Method and caveats</h2>
@@ -141,15 +142,16 @@ ul.cav { margin: 0; padding-left: 18px; } ul.cav li { margin-top: 8px; }
     });
     host.appendChild(chart); host.appendChild(labs);
   }
-  function hchart(host, items) { // items: {label, value, extra}
+  function hchart(host, items, reserve) { // items: {label, value, extra, unit}
     var max = Math.max.apply(null, items.map(function (i) { return i.value; }));
     var grid = el('div', 'hgrid');
     items.forEach(function (i) {
       var row = el('div', 'hrow');
       row.appendChild(el('div', 'lab', i.label));
       var tr = el('div', 'track');
-      var b = bar(i.label, fmt(i.value), i.label + ': ' + fmt(i.value) + (i.extra ? ', ' + i.extra : ''));
-      b.style.width = 'calc((100% - 120px) * ' + (i.value / max) + ')';
+      var vt = fmt(i.value) + (i.unit ? ' ' + i.unit : '');
+      var b = bar(i.label, vt, i.label + ': ' + vt + (i.extra ? ', ' + i.extra : ''));
+      b.style.width = 'calc((100% - ' + (reserve || 120) + 'px) * ' + (i.value / max) + ')';
       b.style.minWidth = '2px';
       tr.appendChild(b);
       var n = el('span', 'num'); n.appendChild(el('b', null, fmt(i.value)));
@@ -159,15 +161,122 @@ ul.cav { margin: 0; padding-left: 18px; } ul.cav li { margin-top: 8px; }
     host.appendChild(grid);
   }
 
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function sv(tag, attrs, text) {
+    var e = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function placeTip(text, r) {
+    tip.textContent = text; tip.style.display = 'block';
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+    var y = r.top - h - 8; if (y < 8) y = r.bottom + 8;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  // pts: [{n}], labelOf(i) -> tooltip text, yearTicks: [{i, text}]
+  function lineChart(host, pts, labelOf, yearTicks) {
+    var cur = pts.length - 1, lastW = 0;
+    function draw() {
+      var W = Math.max(260, Math.round(host.clientWidth || 560)), H = 220, L = 38, R = 10, T = 10, B = 24;
+      lastW = W; host.textContent = '';
+      var max = Math.max.apply(null, pts.map(function (p) { return p.n; }));
+      var raw = max / 3, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), step = mag;
+      [1, 2, 2.5, 5, 10].some(function (m) { step = m * mag; return step >= raw; });
+      var top = Math.ceil(max / step) * step;
+      var x = function (i) { return L + (W - L - R) * i / (pts.length - 1); };
+      var y = function (v) { return T + (H - T - B) * (1 - v / top); };
+      var g = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, 'class': 'lc' });
+      for (var v = 0; v <= top + 1e-9; v += step) {
+        g.appendChild(sv('line', { 'class': 'g', x1: L, x2: W - R, y1: y(v), y2: y(v) }));
+        g.appendChild(sv('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, fmt(v)));
+      }
+      var skip = W < 420 ? 2 : 1;
+      yearTicks.forEach(function (t, k) {
+        if (k % skip) return;
+        g.appendChild(sv('text', { x: x(t.i), y: H - 6, 'text-anchor': t.i === 0 ? 'start' : 'middle' }, t.text));
+      });
+      g.appendChild(sv('path', { 'class': 'ln', d: pts.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.n).toFixed(1); }).join('') }));
+      var ch = sv('line', { 'class': 'ch', y1: T, y2: H - B, visibility: 'hidden' });
+      var pt = sv('circle', { 'class': 'pt', r: 4, visibility: 'hidden' });
+      var ov = sv('rect', { 'class': 'ov', x: L, y: T, width: W - L - R, height: H - T - B, tabindex: 0, role: 'slider',
+        'aria-label': 'Open shortages by month', 'aria-valuemin': 0, 'aria-valuemax': pts.length - 1 });
+      g.appendChild(ch); g.appendChild(pt); g.appendChild(ov); host.appendChild(g);
+      function set(i, show) {
+        cur = Math.max(0, Math.min(pts.length - 1, i));
+        ch.setAttribute('x1', x(cur)); ch.setAttribute('x2', x(cur));
+        pt.setAttribute('cx', x(cur)); pt.setAttribute('cy', y(pts[cur].n));
+        ov.setAttribute('aria-valuenow', cur); ov.setAttribute('aria-valuetext', labelOf(cur));
+        if (show) {
+          ch.setAttribute('visibility', 'visible'); pt.setAttribute('visibility', 'visible');
+          placeTip(labelOf(cur), pt.getBoundingClientRect());
+        }
+      }
+      function hide() { ch.setAttribute('visibility', 'hidden'); pt.setAttribute('visibility', 'hidden'); hideTip(); }
+      function at(e) {
+        var r = g.getBoundingClientRect();
+        set(Math.round(((e.clientX - r.left) * W / r.width - L) / (W - L - R) * (pts.length - 1)), true);
+      }
+      ov.addEventListener('pointermove', at);
+      ov.addEventListener('pointerdown', at);
+      ov.addEventListener('pointerleave', function () { if (document.activeElement !== ov) hide(); });
+      ov.addEventListener('focus', function () { set(cur, true); });
+      ov.addEventListener('blur', hide);
+      ov.addEventListener('keydown', function (e) {
+        var n = { ArrowLeft: cur - 1, ArrowRight: cur + 1, Home: 0, End: pts.length - 1 }[e.key];
+        if (n == null) return;
+        e.preventDefault(); set(n, true);
+      });
+      set(cur, false);
+    }
+    draw();
+    var raf = 0;
+    addEventListener('resize', function () {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(function () { if (Math.round(host.clientWidth) !== lastW && host.clientWidth) draw(); });
+    });
+    return { redraw: function () { if (host.clientWidth && Math.round(host.clientWidth) !== lastW) draw(); } };
+  }
+
   function render(d) {
     var k = d.kpis, asOf = new Date(d.as_of + 'T00:00:00');
     var asOfTxt = MONL[asOf.getMonth()] + ' ' + asOf.getDate() + ', ' + asOf.getFullYear();
     $('sub').textContent = 'Health Canada shortage reports, up to ' + d.as_of;
+    var pct1 = function (x) { return String(Math.round(x * 10) / 10); };
+    var plural = function (n, w) { return fmt(n) + ' ' + w + (n === 1 ? '' : 's'); };
+
+    [['backlog', 'Open over time'], ['c-year', 'By year'], ['c-reason', 'Causes'], ['c-atc', 'Therapeutic areas'],
+     ['c-dur', 'Duration'], ['route', 'Route'], ['chronic', 'Chronic'], ['companies', 'Companies'],
+     ['timeliness', 'Timeliness'], ['discontinued', 'Discontinuations'], ['method', 'Method']]
+      .forEach(function (j) {
+        var li = el('li'), a = el('a', null, j[1]); a.href = '#' + j[0]; li.appendChild(a); $('jump').appendChild(li);
+      });
+
+    var ai = d.reasons.filter(function (r) { return r.label === 'Active ingredient shortage'; })[0];
+    var ch0 = d.chronic[0], tm = d.timeliness;
+    var finds = [
+      'Manufacturing disruption caused ' + k.pct_manufacturing + '% of all shortage reports.',
+      ai && ai.median_days ? 'Reports citing an active ingredient shortage lasted a median of ' + ai.median_days + ' days, ' + pct1(ai.median_days / k.median_days) + ' times the overall median of ' + k.median_days + ' days.' : null,
+      'Only ' + tm.pct_before + '% of the ' + fmt(tm.n) + ' reports with an actual start date were filed before the shortage began.',
+      'The 10 companies with the most reports filed ' + d.companies.top10_share + '% of all reports.',
+      ch0.name + ' is the most chronic drug, with new shortage reports in ' + ch0.months + ' different months since ' + ch0.first + '.'
+    ].filter(Boolean);
+    finds.forEach(function (t) { $('find').appendChild(el('li', null, t)); });
 
     [[fmt(k.active), 'Active shortages now'], [fmt(k.median_days), 'Median shortage length (days)'],
      [k.pct_manufacturing + '%', 'Caused by manufacturing disruption'], [fmt(k.reports_since_2017), 'Reports since 2017']]
       .forEach(function (p) { var t = el('div', 'kpi'); t.appendChild(el('b', null, p[0])); t.appendChild(el('span', null, p[1])); $('kpis').appendChild(t); });
 
+    var bl = d.backlog, blPeak = bl.reduce(function (a, b) { return b.n > a.n ? b : a; }), blLast = bl[bl.length - 1];
+    var mLab = function (m, long) { var p = m.split('-'); return (long ? MONL : MON)[+p[1] - 1] + ' ' + p[0]; };
+    $('t-backlog').textContent = 'Of the month-ends shown, the number of reports in actual shortage was highest ' + (blPeak === blLast ? 'on ' + asOfTxt : 'at the end of ' + mLab(blPeak.m, true)) + ', at ' + fmt(blPeak.n)
+      + '. On ' + asOfTxt + ' it was ' + fmt(blLast.n) + '.';
+    var blTicks = [];
+    bl.forEach(function (p, i) { if (i === 0 || p.m.slice(5) === '01') blTicks.push({ i: i, text: p.m.slice(0, 4) }); });
+    var blChart = lineChart($('backlog-chart'), bl, function (i) {
+      return (i === bl.length - 1 ? 'As of ' + asOfTxt : mLab(bl[i].m) + ' (month end)') + ': ' + fmt(bl[i].n) + ' open';
+    }, blTicks);
     var yrs = d.by_year, full = yrs.filter(function (y) { return !y.partial; });
     var top = full.reduce(function (a, b) { return b.count > a.count ? b : a; });
     $('t-year').textContent = 'Reports peaked in ' + top.year + ' at ' + fmt(top.count) + ', and ' + yrs[yrs.length - 1].year + ' is still counting.';
@@ -177,7 +286,9 @@ ul.cav { margin: 0; padding-left: 18px; } ul.cav li { margin-top: 8px; }
     }));
 
     $('t-reason').textContent = 'Manufacturing problems cause ' + k.pct_manufacturing + '% of shortage reports.';
-    hchart($('reason'), d.reasons.map(function (r) { return { label: r.label, value: r.count }; }));
+    var rl = d.reasons.reduce(function (a, b) { return (b.median_days || 0) > (a.median_days || 0) ? b : a; });
+    $('t-reason').textContent += ' Reports citing "' + rl.label.toLowerCase() + '" last longest, a median of ' + rl.median_days + ' days against ' + k.median_days + ' overall.';
+    hchart($('reason'), d.reasons.map(function (r) { return { label: r.label, value: r.count, extra: r.median_days != null ? 'median ' + r.median_days + ' d' : '' }; }));
 
     var a0 = d.atc[0];
     $('t-atc').textContent = a0.name + ' drugs have the most reports (' + fmt(a0.count) + '). Median length is shown after each count.';
@@ -188,42 +299,52 @@ ul.cav { margin: 0; padding-left: 18px; } ul.cav li { margin-top: 8px; }
     $('t-dur').textContent = 'The typical shortage lasts ' + k.median_days + ' days, but ' + Math.round(100 * over3 / tot) + '% of ended ones run past three months.';
     vchart($('dur'), db.map(function (b) { return { label: b.label, value: b.count, sub: 'resolved reports' }; }));
 
-    $('t-active').textContent = fmt(k.active) + ' active product reports across ' + fmt(d.active.length) + ' drugs.';
-    var all = d.active, shown = all, expanded = false;
-    function rows() {
-      var tb = $('rows'); tb.textContent = '';
-      var list = expanded ? shown : shown.slice(0, 25);
-      list.forEach(function (r) {
-        var tr = el('tr');
-        tr.appendChild(el('td', null, r.name));
-        tr.appendChild(el('td', 'n', fmt(r.products)));
-        tr.appendChild(el('td', 'n', fmt(r.companies)));
-        tr.appendChild(el('td', 'd', r.since || 'n/a'));
-        tr.appendChild(el('td', null, r.reason));
-        tb.appendChild(tr);
-      });
-      $('none').hidden = shown.length > 0;
-      $('more').hidden = shown.length <= 25;
-      $('more').textContent = expanded ? 'Show first 25' : 'Show all ' + fmt(shown.length);
-    }
-    $('more').addEventListener('click', function () { expanded = !expanded; rows(); });
-    $('q').addEventListener('input', function () {
-      var q = this.value.trim().toUpperCase();
-      shown = q ? all.filter(function (r) { return r.name.indexOf(q) !== -1; }) : all;
-      rows();
-    });
-    rows();
+    var rt = d.routes;
+    $('t-route').textContent = rt[0].name + ' drugs account for ' + pct1(100 * rt[0].count / k.total_reports) + '% of all reports. Routes use the first one listed for each product; median length is shown after each count.';
+    hchart($('route-chart'), rt.map(function (r) { return { label: r.name, value: r.count, extra: r.median_days != null ? 'median ' + r.median_days + ' d' : '' }; }));
+
+    var nMonths = (asOf.getFullYear() - 2017) * 12 + asOf.getMonth() + 1;
+    $('t-chronic').textContent = ch0.name + ' had new shortage reports in ' + ch0.months + ' of the ' + nMonths + ' months since January 2017.';
+    hchart($('chronic-chart'), d.chronic.map(function (c) {
+      return { label: c.name, value: c.months, unit: 'months with new reports', extra: fmt(c.reports) + ' reports · ' + c.first + '–' + c.last };
+    }), 210);
+    $('cap-chronic').textContent = 'Bars count months with at least one new report for the drug, by start month. The text after each bar gives its total reports and the first and last years.';
+
+    var co = d.companies;
+    $('t-companies').textContent = fmt(co.distinct) + ' companies have filed shortage reports. The 10 with the most reports filed ' + co.top10_share + '% of all reports.';
+    hchart($('companies-chart'), co.top.map(function (c) { return { label: c.name, value: c.count, unit: 'reports', extra: c.share + '%' }; }));
+    $('cap-companies').textContent = 'Large generic makers carry thousands of products, so more reports partly reflects portfolio size, not worse reliability.';
+
+    var lagTxt = tm.median_lag === 0 ? 'on the day the shortage started' : plural(Math.abs(tm.median_lag), 'day') + (tm.median_lag > 0 ? ' after' : ' before') + ' the shortage started';
+    $('t-time').textContent = 'Of ' + fmt(tm.n) + ' reports with an actual start date, ' + tm.pct_before + '% were filed before the shortage began. The median report was filed ' + lagTxt + ', and ' + tm.pct_late + '% were filed more than 5 days after the start.';
+    vchart($('time-chart'), tm.buckets.map(function (b) { return { label: b.label, value: b.count, sub: 'reports' }; }));
+
+    var dc = d.disc, dcFull = dc.by_year.filter(function (y) { return !y.partial; });
+    var dcTop = dcFull.reduce(function (a, b) { return b.count > a.count ? b : a; }), dcR = dc.reasons[0];
+    $('t-disc').textContent = dcR.label + ' account for ' + pct1(100 * dcR.count / dc.total) + '% of the ' + fmt(dc.total) + ' discontinuation reports, and discontinuation dates peaked in ' + dcTop.year + ' at ' + fmt(dcTop.count) + ' reports.';
+    vchart($('disc-year'), dc.by_year.map(function (y) {
+      var l = y.partial ? y.year + ' (to ' + MON[asOf.getMonth()] + ')' : String(y.year);
+      return { label: l, value: y.count, partial: y.partial, sub: y.partial ? 'reports so far' : 'reports' };
+    }));
+    hchart($('disc-reason'), dc.reasons.map(function (r) { return { label: r.label, value: r.count, unit: 'reports' }; }));
 
     [ 'Reports are filed by manufacturers per product (DIN), so counts are product-level reports, not unique drugs.',
       'Durations use reports with both an actual start and an actual end date. Negative durations are dropped as bad data.',
-      'Mandatory reporting started in March 2017. The year chart and the reports-since-2017 count start there; the other figures include the few hundred earlier reports.',
+      'Mandatory reporting started in March 2017. The year charts, the reports-since-2017 count and the chronic chart count reports from January 2017 on; the other figures include the few hundred earlier reports.',
+      'The open-shortages line climbs through 2017 partly because the database was new and still filling up, so the early months understate how many shortages were open.',
       'Year counts use the actual start date, or the anticipated start date when there is none. ' + yrs[yrs.length - 1].year + ' is a partial year. Reports anticipated to start in later years are left out of the chart and the count.',
-      'Data as of ' + asOfTxt + '. There are also ' + fmt(k.discontinuations_total) + ' discontinuation reports, which this page does not chart.'
+      'Open shortages over time counts a report as open on a day when its actual start is on or before that day and either its actual end is later, or it has no actual end and its status is Actual shortage. Month-ends are used, and the last point is the data date. Reports with no actual start date are never counted, so the latest value can be lower than the active-shortage tile.',
+      'The chronic metric counts distinct start months (actual start, else anticipated start, from 2017 on) with at least one new report, grouped by common name. It measures how often a drug comes back, not how long it was short.',
+      'Reporting timeliness is Date Created minus the actual start date. Canadian rules require reporting an anticipated shortage 6 months ahead (or within 5 days of learning of it) and an actual shortage within 5 days. Date Created is when the report was filed, which approximates but is not exactly when the company learned of it.',
+      'Company counts use the company name as filed, so a company that appears under two spellings is counted twice. Large generic makers carry thousands of products, so more reports partly reflects portfolio size, not worse reliability.',
+      'Discontinuation counts use the discontinuation date, or the anticipated date when there is none, from 2017 on (' + asOf.getFullYear() + ' is partial). ' + fmt(dc.total - dc.by_year.reduce(function (s, y) { return s + y.count; }, 0)) + ' of the ' + fmt(dc.total) + ' reports have no date in that window and are not in the year chart.',
+      'Data as of ' + asOfTxt + '.'
     ].forEach(function (t) { $('cav').appendChild(el('li', null, t)); });
     var li = el('li', null, 'Source: ');
     var a = el('a', null, 'healthproductshortages.ca ↗'); a.href = 'https://healthproductshortages.ca'; a.target = '_blank'; a.rel = 'noopener';
     li.appendChild(a); $('cav').appendChild(li);
     $('app').hidden = false;
+    blChart.redraw();
   }
 
   fetch('data.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
