@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ontario hospital supply network · Jimin Hyeon</title>
+<meta name="description" content="If one distributor supplied every Ontario hospital, how many distribution centres should it run, and where? A mini network study using public data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="../../style.css">
+<style>
+/* categorical palette, validated with validate_palette.js (5 slots, light and dark); the map legend and table repeat the DC names so colour is never the only cue */
+:root { --dc1: #2a78d6; --dc2: #eb6834; --dc3: #1baf7a; --dc4: #eda100; --dc5: #e87ba4; }
+@media (prefers-color-scheme: dark) {
+  :root { --dc1: #3987e5; --dc2: #d95926; --dc3: #199e70; --dc4: #c98500; --dc5: #d55181; }
+}
+.lead { margin-top: 4px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 16px; }
+.kpi { background: var(--chip); border-radius: 8px; padding: 12px; }
+.kpi b { display: block; font-size: 24px; font-weight: 500; line-height: 1.2; }
+.kpi span { font-size: 12px; color: var(--muted); }
+.take { color: var(--muted); margin: -8px 0 20px; }
+.bar { background: var(--text); opacity: .85; outline-offset: 2px; }
+.bar.part { opacity: 1; background: color-mix(in srgb, var(--text) 40%, var(--bg)); }
+.bar:hover, .bar:focus-visible { opacity: 1; }
+.bar:focus-visible { outline: 2px solid var(--text); }
+.vchart { display: flex; align-items: flex-end; gap: 6px; height: 160px; margin-top: 20px; border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%); }
+.vcol { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; position: relative; }
+.vcol .bar { border-radius: 4px 4px 0 0; }
+.vcol .val { text-align: center; font-size: 11px; color: var(--muted); line-height: 1.6; white-space: nowrap; }
+.vlabels { display: flex; gap: 6px; }
+.vlabels div { flex: 1; min-width: 0; text-align: center; font-size: 11px; color: var(--muted); padding-top: 4px; line-height: 1.3; }
+#tip { position: fixed; z-index: 1000; pointer-events: none; display: none; max-width: 240px; padding: 4px 8px; font-size: 12px;
+  background: var(--text); color: var(--bg); border-radius: 6px; }
+.msg { color: var(--muted); }
+h3.sub { font-size: 14px; font-weight: 500; color: var(--text); margin: 32px 0 0; }
+.jump { margin-top: 24px; }
+ul.find { margin: 0; padding-left: 18px; } ul.find li { margin-top: 8px; }
+.cap { color: var(--muted); font-size: 12px; margin-top: 8px; }
+ul.cav { margin: 0; padding-left: 18px; } ul.cav li { margin-top: 8px; }
+.answer { font-size: 16px; line-height: 1.5; }
+.answer + .answer { margin-top: 12px; }
+h2 + .answer { margin-top: 0; }
+h3.find-h { font-size: 14px; font-weight: 500; margin: 28px 0 8px; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.seg button { font: inherit; font-size: 13px; min-height: 36px; padding: 4px 14px; border: 0; border-radius: 6px; background: var(--chip); color: var(--text); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.seg button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+#map { height: 420px; margin-top: 16px; border-radius: 8px; background: var(--chip); z-index: 0; }
+@media (max-width: 559px) { #map { height: 360px; } }
+.leaflet-container { font: inherit; }
+.dcm { width: 18px; height: 18px; transform: rotate(45deg); border: 2px solid #fff; box-shadow: 0 0 0 1px #111; border-radius: 3px; }
+.dclabel { font-size: 12px; font-weight: 500; padding: 1px 6px; }
+.pop b { display: block; font-weight: 500; }
+ul.legend { list-style: none; margin: 16px 0 0; padding: 0; }
+ul.legend li { display: flex; gap: 8px; align-items: baseline; margin-top: 6px; font-size: 13px; }
+ul.legend .sw { flex: none; width: 12px; height: 12px; border-radius: 3px; transform: translateY(1px); }
+ul.legend .m { color: var(--muted); }
+details.tbl { margin-top: 16px; }
+details.tbl summary { cursor: pointer; font-size: 13px; }
+details.tbl summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.tbl-wrap { max-height: 360px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.tbl-wrap table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.tbl-wrap th, .tbl-wrap td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl-wrap th { position: sticky; top: 0; background: var(--chip); font-weight: 500; }
+.tbl-wrap td.n, .tbl-wrap th.n { text-align: right; white-space: nowrap; }
+.slider { margin-top: 24px; }
+.slider:first-of-type { margin-top: 0; }
+.slider .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.slider label { font-weight: 500; }
+.slider output { font-variant-numeric: tabular-nums; }
+.slider input[type=range] { display: block; width: 100%; margin: 8px 0 0; accent-color: var(--text); min-height: 28px; }
+.slider input[type=range]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.slider .cap { margin-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="../../index.html">← Jimin Hyeon</a>
+<h1>Ontario hospital supply network</h1>
+<p class="muted lead" id="sub">A mini network study using public data</p>
+<p style="margin-top:16px" id="why">If one distributor supplied every hospital in Ontario, how many distribution centres (DCs) should it run, and where? I placed <span id="nsites">the</span> hospital sites on a map, weighted them by bed count, and tested every combination of one to five DCs across 25 candidate cities. Each option is scored on road distance, drive time and a simple transport cost model you can adjust.</p>
+<noscript><p class="msg" style="margin-top:24px">This page draws its charts and map with JavaScript. Please enable it to see the study.</p></noscript>
+<p class="msg" id="err" role="alert" hidden style="margin-top:24px">Could not load data.json. Try reloading the page.</p>
+
+<div id="app" hidden>
+<ul class="pills jump" id="jump" aria-label="Jump to"></ul>
+
+<section id="answer">
+  <h2>Answer</h2>
+  <p class="answer" id="ans"></p>
+  <h3 class="find-h">Key findings</h3>
+  <ul class="find" id="find"></ul>
+</section>
+
+<section id="map-sec">
+  <h2>Network map</h2>
+  <ul class="seg" id="picker" aria-label="Number of DCs"></ul>
+  <p class="cap" id="pick-note"></p>
+  <div class="kpis" id="kpis"></div>
+  <div id="map" role="region" aria-label="Map of Ontario hospitals coloured by assigned distribution centre. A legend and a hospital table follow the map."></div>
+  <p class="cap" id="map-cap">Circle size shows beds. Diamonds are DCs. Each hospital is joined to its nearest open DC by a thin line.</p>
+  <ul class="legend" id="legend" aria-label="Distribution centres"></ul>
+  <details class="tbl"><summary>Show hospital table</summary><div class="tbl-wrap" id="tbl"></div></details>
+</section>
+
+<section id="cost">
+  <h2>Cost trade-off</h2>
+  <p class="take" id="t-cost"></p>
+  <h3 class="sub" style="margin-top:0">Total network cost by number of DCs</h3>
+  <div id="c-total"></div>
+  <h3 class="sub">Transport cost by number of DCs</h3>
+  <div id="c-trans"></div>
+  <p class="cap">Total cost is transport plus DC fixed cost. The solid bar is the lowest-cost option. Dollars per year.</p>
+</section>
+
+<section id="service">
+  <h2>Service level</h2>
+  <p class="take" id="t-svc"></p>
+  <h3 class="sub" style="margin-top:0">Share of beds within 2 hours of a DC</h3>
+  <div id="s2"></div>
+  <h3 class="sub">Share of beds within 4 hours</h3>
+  <div id="s4"></div>
+  <h3 class="sub">Share of beds within 8 hours</h3>
+  <div id="s8"></div>
+  <p class="cap">Drive time is road distance divided by 75 km/h. Shares are of road-served beds.</p>
+</section>
+
+<section id="assume">
+  <h2>Assumptions</h2>
+  <p class="take">These are illustrative assumptions, not quotes. Move a slider and everything above updates.</p>
+  <div class="slider"><div class="top"><label for="s-pal">Pallets per bed per week</label><output for="s-pal" id="o-pal"></output></div>
+    <input type="range" id="s-pal" min="0.02" max="0.5" step="0.01" value="0.1">
+    <p class="cap">How much product a hospital bed pulls each week. Weekly pallets = beds × this value. One truck carries 26 pallets, and every hospital gets at least one trip a week.</p></div>
+  <div class="slider"><div class="top"><label for="s-km">Cost per truck-km</label><output for="s-km" id="o-km"></output></div>
+    <input type="range" id="s-km" min="1.5" max="6" step="0.25" value="3">
+    <p class="cap">All-in cost of running a truck one kilometre: driver, fuel, maintenance and the truck itself. Each trip is a round trip.</p></div>
+  <div class="slider"><div class="top"><label for="s-fix">DC fixed cost per year</label><output for="s-fix" id="o-fix"></output></div>
+    <input type="range" id="s-fix" min="0.25" max="5" step="0.25" value="3">
+    <p class="cap">Lease, staff and equipment for one DC, whatever its size or location. Total network cost = transport + DCs × this value.</p></div>
+</section>
+
+<section id="method">
+  <h2>Method and caveats</h2>
+  <ul class="cav" id="cav"></ul>
+</section>
+</div>
+</main>
+<footer>© 2026 Jimin Hyeon</footer>
+<div id="tip" role="tooltip"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var MONL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var fmt = function (n) { return Math.round(n).toLocaleString('en-CA'); };
+  var tip = $('tip');
+  var D, H, SC, S = { pal: 0.1, km: 3, fix: 1.5 }, pick = 1, manual = false, pstar = 1, costs = [];
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function bar(label, value, tipText) {
+    var b = el('div', 'bar');
+    b.tabIndex = 0;
+    b.setAttribute('role', 'img');
+    b.setAttribute('aria-label', label + ': ' + value);
+    b.dataset.tip = tipText || (label + ': ' + value);
+    return b;
+  }
+  function showTip(e) {
+    var t = e.target.closest ? e.target.closest('[data-tip]') : null;
+    if (!t) return;
+    tip.textContent = t.dataset.tip;
+    tip.style.display = 'block';
+    var r = t.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    var x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+    var y = r.top - h - 6; if (y < 8) y = r.bottom + 6;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  function hideTip() { tip.style.display = 'none'; }
+  ['mouseover', 'focusin'].forEach(function (n) { document.addEventListener(n, showTip); });
+  ['mouseout', 'focusout'].forEach(function (n) { document.addEventListener(n, hideTip); });
+  addEventListener('scroll', hideTip, { passive: true });
+
+  // items: {label, axis, value, text, tip, hi}; max fixes the scale
+  function vchart(host, items, max) {
+    host.textContent = '';
+    max = max || Math.max.apply(null, items.map(function (i) { return i.value; })) || 1;
+    var chart = el('div', 'vchart'), labs = el('div', 'vlabels');
+    items.forEach(function (i) {
+      var col = el('div', 'vcol');
+      col.appendChild(el('div', 'val', i.text));
+      var b = bar(i.label, i.text, i.tip);
+      b.style.height = 'calc((100% - 20px) * ' + (i.value / max) + ')';
+      b.style.minHeight = '2px';
+      if (i.hi === false) b.classList.add('part');
+      col.appendChild(b); chart.appendChild(col);
+      labs.appendChild(el('div', null, i.axis));
+    });
+    host.appendChild(chart); host.appendChild(labs);
+  }
+
+  var M = function (x) { return '$' + (x / 1e6).toFixed(1) + 'M'; };
+  var pct = function (x) { return Math.round(x * 100) + '%'; };
+  var dcName = function (j) { return D.candidates[j].name; };
+  var plural = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
+  function list(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  function dcs(p) { return SC[p - 1].dcs.map(dcName); }
+  function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+  function calc() {
+    var trips = H.map(function (h) { return Math.max(1, Math.ceil(+(h.b * S.pal / D.truck_pallets).toFixed(9))); });
+    costs = SC.map(function (s) {
+      var t = 0, tr = 0;
+      for (var i = 0; i < H.length; i++) { t += trips[i] * 2 * s.km[i] * S.km * 52; tr += trips[i]; }
+      var f = s.p * S.fix * 1e6;
+      return { p: s.p, transport: t, fixed: f, total: t + f, trips: tr };
+    });
+    pstar = costs.reduce(function (a, c) { return c.total < a.total ? c : a; }).p;
+    if (!manual) pick = pstar;
+  }
+
+  function renderAnswer() {
+    var c = costs[pstar - 1], c1 = costs[0], s = SC[pstar - 1];
+    var t;
+    if (pstar === 1) {
+      t = 'At these assumptions a single DC in ' + dcName(SC[0].dcs[0]) + ' is the lowest-cost network, at ' + M(c1.total) + ' a year. Adding a second DC would cut average distance but cost more overall.';
+    } else {
+      t = 'At these assumptions the lowest-cost network is ' + plural(pstar, 'DC') + ': ' + list(dcs(pstar)) + '. It costs ' + M(c.total) + ' a year, '
+        + (Math.round(100 * (1 - c.total / c1.total)) < 1 ? 'about the same as' : Math.round(100 * (1 - c.total / c1.total)) + '% less than') + ' serving every hospital from one DC in ' + dcName(SC[0].dcs[0]) + ' (' + M(c1.total) + '). '
+        + 'The average bed is ' + Math.round(s.avg_km) + ' km by road from its DC.';
+    }
+    $('ans').textContent = t;
+  }
+
+  function renderFinds() {
+    var ul = $('find'); ul.textContent = '';
+    var a1 = SC[0].avg_km, a2 = SC[1].avg_km, s = SC[pstar - 1];
+    var f = [];
+    f.push('Going from 1 to 2 DCs cuts the bed-weighted average road distance by ' + pct((a1 - a2) / a1) + ', from ' + Math.round(a1) + ' km to ' + Math.round(a2) + ' km.');
+    if (pstar < 5) {
+      var n = SC[pstar], cut = (s.avg_km - n.avg_km) / s.avg_km, extra = costs[pstar].total - costs[pstar - 1].total;
+      f.push('Adding a ' + (pstar + 1) + (pstar === 1 ? 'nd' : pstar === 2 ? 'rd' : 'th') + ' DC would cut average distance by ' + pct(cut) + ' ' + (Math.abs(extra) < 5e4 ? 'with about the same total cost.' : 'but ' + (extra >= 0 ? 'raise' : 'lower') + ' total cost by ' + M(Math.abs(extra)) + ' a year.'));
+    } else {
+      var p4 = SC[3];
+      f.push('Cost is still falling at 5 DCs, the most this study tests. The fifth DC cuts average distance by ' + pct((p4.avg_km - s.avg_km) / p4.avg_km) + (costs[3].total - costs[4].total < 5e4 ? ' and leaves total cost about the same.' : ' and total cost by ' + M(costs[3].total - costs[4].total) + ' a year.'));
+    }
+    f.push('With ' + plural(pstar, 'DC') + ', ' + pct(s.s4) + ' of beds are within 4 hours of a DC (' + pct(s.s2) + ' within 2 hours).');
+    var fh = H[s.max_h];
+    f.push('The farthest road-served hospital is ' + fh.n + ' in ' + fh.c + ', ' + fmt(s.max_km) + ' km (about ' + (s.max_km / D.kmh).toFixed(1) + ' hours) from its DC in ' + dcName(s.dcs[s.assign[s.max_h]]) + '.');
+    f.push(plural(D.fly_in.names.length, 'far-north site') + ' with no year-round road (' + fmt(D.fly_in.beds) + ' beds) are left out of the road model.');
+    f.forEach(function (x) { ul.appendChild(el('li', null, x)); });
+  }
+
+  function renderCharts() {
+    var ax = function (p) { return p + (p === 1 ? ' DC' : ' DCs'); };
+    $('t-cost').textContent = 'Transport cost falls with each extra DC because trucks drive less, while fixed cost rises. The total is lowest at ' + plural(pstar, 'DC') + ' (' + M(costs[pstar - 1].total) + ' a year).';
+    vchart($('c-total'), costs.map(function (c) {
+      return { label: ax(c.p) + ' total cost', axis: ax(c.p), value: c.total, text: M(c.total), hi: c.p === pstar,
+               tip: ax(c.p) + ': total ' + M(c.total) + ' = transport ' + M(c.transport) + ' + DC fixed ' + M(c.fixed) + (c.p === pstar ? ' (lowest)' : '') };
+    }));
+    vchart($('c-trans'), costs.map(function (c) {
+      return { label: ax(c.p) + ' transport cost', axis: ax(c.p), value: c.transport, text: M(c.transport), hi: c.p === pstar,
+               tip: ax(c.p) + ': transport ' + M(c.transport) + ' a year, ' + fmt(c.trips) + ' truck trips a week' };
+    }));
+  }
+
+  function renderService() {
+    var ax = function (p) { return p + (p === 1 ? ' DC' : ' DCs'); };
+    [['s2', 2], ['s4', 4], ['s8', 8]].forEach(function (k) {
+      vchart($(k[0]), SC.map(function (s) {
+        return { label: ax(s.p) + ', beds within ' + k[1] + ' hours', axis: ax(s.p), value: s[k[0]] * 100, text: pct(s[k[0]]),
+                 tip: ax(s.p) + ': ' + (s[k[0]] * 100).toFixed(1) + '% of beds within ' + k[1] + ' hours' };
+      }), 100);
+    });
+    $('t-svc').textContent = 'More DCs bring beds closer. Within 4 hours the share goes from ' + pct(SC[0].s4) + ' with one DC to ' + pct(SC[4].s4) + ' with five, and within 8 hours from ' + pct(SC[0].s8) + ' to ' + pct(SC[4].s8) + '.';
+  }
+
+  function renderKpis() {
+    var s = SC[pick - 1], c = costs[pick - 1];
+    var k = $('kpis'); k.textContent = '';
+    [[Math.round(s.avg_km) + ' km', 'Average road km per bed'], [pct(s.s4), 'Beds within 4 hours'],
+     [M(c.transport), 'Annual transport cost'], [M(c.total), 'Total network cost per year']]
+      .forEach(function (p) { var t = el('div', 'kpi'); t.appendChild(el('b', null, p[0])); t.appendChild(el('span', null, p[1])); k.appendChild(t); });
+  }
+
+  function renderPicker() {
+    var ul = $('picker');
+    if (!ul.children.length) {
+      SC.forEach(function (s) {
+        var li = el('li'), b = el('button', null, s.p + (s.p === 1 ? ' DC' : ' DCs'));
+        b.type = 'button';
+        b.addEventListener('click', function () { manual = true; pick = s.p; renderPick(); });
+        li.appendChild(b); ul.appendChild(li);
+      });
+    }
+    Array.prototype.forEach.call(ul.querySelectorAll('button'), function (b, i) { b.setAttribute('aria-pressed', String(SC[i].p === pick)); });
+    $('pick-note').textContent = 'Lowest cost at current assumptions: ' + plural(pstar, 'DC') + (pick === pstar ? ' (shown).' : '.') + ' Locations are the best set of cities for each count.';
+  }
+
+  /* ---------- map ---------- */
+  var map = null, layer = null;
+  function initMap() {
+    if (!window.L) { $('map').textContent = 'The map library could not load. The legend and table below show the same assignments.'; $('map').style.padding = '16px'; return; }
+    map = L.map('map', { scrollWheelZoom: false, dragging: !L.Browser.mobile, zoomSnap: 0.25 });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(map);
+    map.fitBounds(L.latLngBounds(H.map(function (h) { return [h.lat, h.lon]; })), { padding: [10, 10] });
+    layer = L.layerGroup().addTo(map);
+    if (L.Browser.mobile) $('map-cap').textContent += ' On a phone, pinch or use the + and - buttons to zoom.';
+  }
+  function popNode(i, s) {
+    var h = H[i], d = el('div', 'pop');
+    d.appendChild(el('b', null, h.n));
+    d.appendChild(el('span', null, h.c + ' · ' + fmt(h.b) + ' beds' + (h.imp ? ' (estimated)' : '')));
+    d.appendChild(el('br'));
+    d.appendChild(el('span', null, 'DC: ' + dcName(s.dcs[s.assign[i]]) + ' · ' + fmt(s.km[i]) + ' km · ' + (s.km[i] / D.kmh).toFixed(1) + ' h'));
+    return d;
+  }
+  function renderMap() {
+    var s = SC[pick - 1], col = [];
+    for (var k = 0; k < s.p; k++) col.push(cssVar('--dc' + (k + 1)));
+    if (map) {
+      layer.clearLayers();
+      H.forEach(function (h, i) {
+        var d = D.candidates[s.dcs[s.assign[i]]];
+        L.polyline([[h.lat, h.lon], [d.lat, d.lon]], { color: col[s.assign[i]], weight: 1, opacity: 0.35, interactive: false }).addTo(layer);
+      });
+      H.forEach(function (h, i) {
+        var m = L.circleMarker([h.lat, h.lon], { radius: 3 + Math.sqrt(h.b) * 0.3, color: '#fff', weight: 1, fillColor: col[s.assign[i]], fillOpacity: 0.85 }).addTo(layer);
+        m.bindTooltip(popNode(i, s), { sticky: true });
+        m.bindPopup(popNode(i, s));
+      });
+      s.dcs.forEach(function (j, k) {
+        var c = D.candidates[j], ic = el('div', 'dcm'); ic.style.background = col[k];
+        var m = L.marker([c.lat, c.lon], { icon: L.divIcon({ html: ic, className: '', iconSize: [18, 18] }), title: c.name + ' DC', keyboard: true, zIndexOffset: 1000 }).addTo(layer);
+        m.bindTooltip(el('span', null, c.name), { permanent: true, direction: c.lon > -78 ? 'left' : 'right', offset: [c.lon > -78 ? -12 : 12, 0], className: 'dclabel' });
+      });
+    }
+    // legend
+    var lg = $('legend'); lg.textContent = '';
+    var bed = [], cnt = [];
+    for (k = 0; k < s.p; k++) { bed.push(0); cnt.push(0); }
+    H.forEach(function (h, i) { bed[s.assign[i]] += h.b; cnt[s.assign[i]]++; });
+    s.dcs.forEach(function (j, k) {
+      var li = el('li'), sw = el('span', 'sw'); sw.style.background = 'var(--dc' + (k + 1) + ')';
+      li.appendChild(sw);
+      li.appendChild(el('span', null, dcName(j) + ' DC'));
+      li.appendChild(el('span', 'm', fmt(bed[k]) + ' beds · ' + plural(cnt[k], 'hospital site')));
+      lg.appendChild(li);
+    });
+    // table
+    var tb = el('table'), hd = el('tr');
+    [['Hospital site', ''], ['Community', ''], ['Beds', 'n'], ['DC', ''], ['Road km', 'n'], ['Drive h', 'n']].forEach(function (c) { var th = el('th', c[1], c[0]); th.scope = 'col'; hd.appendChild(th); });
+    var th0 = el('thead'); th0.appendChild(hd); tb.appendChild(th0);
+    var body = el('tbody');
+    H.map(function (h, i) { return i; }).sort(function (a, b) { return s.assign[a] - s.assign[b] || H[b].b - H[a].b; }).forEach(function (i) {
+      var h = H[i], tr = el('tr');
+      [[h.n, ''], [h.c, ''], [fmt(h.b) + (h.imp ? '*' : ''), 'n'], [dcName(s.dcs[s.assign[i]]), ''], [fmt(s.km[i]), 'n'], [(s.km[i] / D.kmh).toFixed(1), 'n']]
+        .forEach(function (c) { tr.appendChild(el('td', c[1], c[0])); });
+      body.appendChild(tr);
+    });
+    tb.appendChild(body);
+    var cap = el('caption', null); cap.style.cssText = 'text-align:left;padding:6px 8px;color:var(--muted)';
+    cap.textContent = plural(s.p, 'DC') + '. * = bed count estimated (median site size where CIHI suppressed the figure, 25th percentile where there is no CIHI row).';
+    tb.insertBefore(cap, th0);
+    $('tbl').textContent = ''; $('tbl').appendChild(tb);
+  }
+  function renderPick() { renderPicker(); renderKpis(); renderMap(); }
+
+  function readSliders() {
+    S.pal = +$('s-pal').value; S.km = +$('s-km').value; S.fix = +$('s-fix').value;
+    $('o-pal').textContent = S.pal.toFixed(2) + ' pallets';
+    $('o-km').textContent = '$' + S.km.toFixed(2);
+    $('o-fix').textContent = '$' + S.fix.toFixed(2) + 'M';
+  }
+  function update() {
+    readSliders(); calc();
+    $('cav-top').hidden = pstar !== 5;
+    renderAnswer(); renderFinds(); renderCharts(); renderPick();
+  }
+
+  function render(d) {
+    D = d; H = d.hospitals; SC = d.scenarios;
+    $('nsites').textContent = H.length;
+    var st = d.stats, asOf = new Date(d.as_of + 'T00:00:00');
+    var asOfTxt = MONL[asOf.getMonth()] + ' ' + asOf.getDate() + ', ' + asOf.getFullYear();
+
+    [['answer', 'Answer'], ['map-sec', 'Map'], ['cost', 'Cost trade-off'], ['service', 'Service level'], ['assume', 'Assumptions'], ['method', 'Method']]
+      .forEach(function (j) { var li = el('li'), a = el('a', null, j[1]); a.href = '#' + j[0]; li.appendChild(a); $('jump').appendChild(li); });
+
+    $('s-pal').value = d.defaults.pallets; $('s-km').value = d.defaults.per_km; $('s-fix').value = d.defaults.dc_fixed / 1e6;
+
+    [ 'Distance is straight-line (haversine) distance between coordinates times a circuity factor of ' + d.circuity + ', not real road routing. Drive time is road distance at a flat ' + d.kmh + ' km/h. Real routes around lakes and through the north will differ, and traffic, driver hours rules and winter weather are ignored.',
+      'Demand is bed count, a rough proxy. It is the CIHI Total Hospital Beds figure (acute, mental health and substance use, rehabilitation and long-term care beds; NICU bassinets are not counted). Real supply volumes also depend on surgical volume, ICU share and case mix.',
+      'CIHI reports beds by hospital corporation, while the Ministry of Health lists individual sites. A corporation\'s beds are split equally across its matched sites, which can misplace beds when a corporation\'s sites are far apart (for example Royal Ottawa and its Brockville site).',
+      'Matching: ' + st.sites_raw + ' provider points were reduced to ' + st.sites + ' sites after merging ' + st.dupes + ' points that sat within 300 m of a site in the same hospital system (' + st.merged.join('; ') + '). Bed totals are unaffected because the corporation total is kept. ' + st.matched + ' of ' + st.sites + ' sites (' + Math.round(100 * st.matched / st.sites) + '%) matched a CIHI row.' + (st.cihi_unmapped ? ' ' + st.cihi_unmapped + ' CIHI rows had no site (' + (st.cihi_unmapped_share * 100).toFixed(1) + '% of beds) and could not be mapped: ' + st.cihi_unmapped_names.join('; ') + '.' : ' Every CIHI row matched at least one site.'),
+      st.imputed + ' of the ' + st.road_sites + ' road-served sites have no CIHI bed count and are marked with * in the table. ' + st.imp_supp + ' have a matched CIHI row whose figure CIHI suppressed (Peterborough and Timmins) and get the median site size of ' + fmt(st.median_beds) + ' beds. ' + st.imp_nomatch + ' have no CIHI row at all (for example Kensington Eye Institute and St. Joseph’s Continuing Care Centre of Sudbury) and get the 25th percentile site size of ' + fmt(st.p25_beds) + ' beds. Both are guesses.',
+      'Excluded from the road model because they have no year-round road access: ' + d.fly_in.names.join('; ') + ' (' + d.fly_in.beds + ' beds in total, served by air, rail, boat or ice road). A real distributor would need a separate fly-in or rail plan for them.',
+      'Transport uses one trip type: a dedicated truck makes a round trip to each hospital, up to ' + d.truck_pallets + ' pallets per trip, at least one trip a week, with no milk runs or route consolidation. That overstates cost for small hospitals, which a real distributor would combine on shared routes.',
+      'DCs can only sit in 25 candidate cities. Locations for each DC count are chosen by minimising bed-weighted road distance (a p-median, solved by checking every combination), and only then costed. A cost-minimising search could pick different cities. Every DC has the same fixed cost whatever its size.',
+      'The cost inputs are illustrative assumptions, not quotes. Treat the result as a way to see the trade-off, not as a recommendation for a real distributor.',
+      'Data as of ' + asOfTxt + ' (date the files were pulled). Beds are CIHI 2024-2025.'
+    ].forEach(function (t) { $('cav').appendChild(el('li', null, t)); });
+    var top = el('li', null, 'At the current slider values the lowest-cost option is 5 DCs, the most this study tests, so a sixth DC might cost even less.'); top.id = 'cav-top'; $('cav').appendChild(top);
+    [['Hospital sites: Ontario Ministry of Health Service Provider Locations, via Ontario GeoHub ↗', 'https://geohub.lio.gov.on.ca/datasets/ministry-of-health-service-provider-locations'],
+     ['Beds: CIHI, Hospital beds 2024–2025 ↗', 'https://www.cihi.ca/en/topics/efficiency/data-tables'],
+     ['Map: © OpenStreetMap contributors ↗', 'https://www.openstreetmap.org/copyright']].forEach(function (p) {
+      var li = el('li', null, 'Source: '); var a = el('a', null, p[0]); a.href = p[1]; a.target = '_blank'; a.rel = 'noopener';
+      li.appendChild(a); $('cav').appendChild(li);
+    });
+
+    $('app').hidden = false;
+    initMap();
+    renderService();
+    update();
+    ['s-pal', 's-km', 's-fix'].forEach(function (id) { $(id).addEventListener('input', update); });
+    if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderMap);
+    if (map) { // refit once layout has settled (fonts, scrollbars)
+      var fit = function () { map.invalidateSize(); map.fitBounds(L.latLngBounds(H.map(function (h) { return [h.lat, h.lon]; })), { padding: [10, 10], animate: false }); };
+      requestAnimationFrame(fit);
+      if (window.ResizeObserver) { var w0 = 0; new ResizeObserver(function () { var w = $('map').clientWidth; if (w && w !== w0) { w0 = w; fit(); } }).observe($('map')); }
+    }
+  }
+
+  fetch('data.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(render).catch(function (e) { console.error(e); $('err').hidden = false; });
+})();
+</script>
+</body>
+</html>

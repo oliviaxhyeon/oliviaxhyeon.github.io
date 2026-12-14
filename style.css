@@ -34,6 +34,8 @@ section { margin-top: 56px; }
 .row:last-child { margin-bottom: 0; }
 .row .title { display: block; }
 .row .desc { display: block; color: var(--muted); }
+.row .points { margin: 6px 0 0; padding-left: 16px; color: var(--muted); }
+.row .points li { margin-top: 4px; }
 .row .code { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .thumb { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; margin-top: 12px; border-radius: 8px; background: var(--chip); color: transparent; }
 footer { max-width: 600px; margin: 0 auto; padding: 56px 20px 48px; font-size: 12px; color: var(--muted); }
