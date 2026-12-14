@@ -4,27 +4,27 @@ One page of plain HTML and one CSS file. No build step. Open `index.html` in a b
 
 ## Layout
 
-`index.html` holds everything: header, About, Projects, Writing, Work Experience, Education, Contact. Full blog posts live in `posts/`. Edit the placeholder text, links and the `you@example.com` and `your-username` values.
+`index.html` holds everything: header, About, Work Experience, Education, Leadership, Skills and Contact. The Projects and Writing sections are written but commented out, so they stay hidden until there is something to show.
 
-## Change the avatar
+## Change the photo
 
-Put a square photo in the project root and name it `avatar.jpg`. It is not included, so the circle stays gray until you add it.
+Replace `avatar.jpg` in the project root with a square photo.
 
 ## Add a project
 
-1. In `index.html`, copy one `.row` block in the Projects section.
-2. Edit the year, title, links and description.
-3. Put the screenshot in `images/` and point the `img` at it. The three placeholders expect `images/project-1.jpg`, `project-2.jpg` and `project-3.jpg`, which you supply.
+1. In `index.html`, remove the comment markers around the Projects section.
+2. Edit the year, title, links and description. Copy the `.row` block for each extra project.
+3. Put screenshots in `images/` and point each `img` at its file.
 
 ## Add a post
 
-1. Copy `posts/first-post.html` to a new file in `posts/`.
+1. Copy `posts/first-post.html` to a new file in `posts/`. The sample itself is never uploaded.
 2. Edit the title, date and text.
-3. In the Writing section of `index.html`, copy one `.row` and point its link at the new file.
+3. In `index.html`, remove the comment markers around the Writing section and point a `.row` at the new file.
 
 ## Add the resume PDF
 
-Put your file in the project root and name it `resume.pdf`. The Resume (PDF) pill points to it.
+Put the file in the project root as `resume.pdf`, then uncomment the Resume (PDF) line in the header of `index.html`.
 
 ## Deploy on GitHub Pages
 
