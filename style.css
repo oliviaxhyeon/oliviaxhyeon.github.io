@@ -22,7 +22,6 @@ main { max-width: 880px; margin: 0 auto; padding: 96px 24px 0; }
 h1 { font-size: 16px; font-weight: 500; margin: 0; line-height: 1.4; }
 h2 { font-size: 14px; font-weight: 500; color: var(--text); margin: 0 0 16px; }
 p { margin: 0; }
-section > p, .row .desc, .row .points { max-width: 68ch; }
 section { margin-top: 56px; }
 .profile { display: flex; align-items: center; gap: 20px; }
 .avatar { width: 80px; height: 80px; flex: none; border-radius: 50%; object-fit: cover; background: var(--chip); color: transparent; }
@@ -38,7 +37,7 @@ section { margin-top: 56px; }
 .row .points { margin: 6px 0 0; padding-left: 16px; color: var(--muted); }
 .row .points li { margin-top: 4px; }
 .row .code { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--muted); }
-.thumb { display: block; width: 100%; max-width: 600px; aspect-ratio: 16 / 10; object-fit: cover; margin-top: 12px; border-radius: 8px; background: var(--chip); color: transparent; }
+.thumb { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; margin-top: 12px; border-radius: 8px; background: var(--chip); color: transparent; }
 footer { max-width: 880px; margin: 0 auto; padding: 56px 20px 48px; font-size: 12px; color: var(--muted); }
 article p { margin-top: 16px; }
 .back { display: inline-block; margin-bottom: 40px; color: var(--muted); }
