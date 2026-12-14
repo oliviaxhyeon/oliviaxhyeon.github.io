@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drug shortages in Canada · Jimin Hyeon</title>
+<meta name="description" content="Which drugs run short in Canada, why, for how long, and the trend, from Health Canada shortage reports.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css">
+<style>
+.lead { margin-top: 4px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 40px; }
+.kpi { background: var(--chip); border-radius: 8px; padding: 12px; }
+.kpi b { display: block; font-size: 24px; font-weight: 500; line-height: 1.2; }
+.kpi span { font-size: 12px; color: var(--muted); }
+.take { color: var(--muted); margin: -8px 0 20px; }
+.bar { background: var(--text); opacity: .85; outline-offset: 2px; }
+.bar.part { opacity: 1; background: color-mix(in srgb, var(--text) 40%, var(--bg)); }
+.bar:hover, .bar:focus-visible { opacity: 1; }
+.bar:focus-visible { outline: 2px solid var(--text); }
+.vchart { display: flex; align-items: flex-end; gap: 2px; height: 180px; margin-top: 20px; border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%); }
+.vcol { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; position: relative; }
+.vcol .bar { border-radius: 4px 4px 0 0; }
+.vcol .val { text-align: center; font-size: 11px; color: var(--muted); line-height: 1.6; }
+.vlabels { display: flex; gap: 2px; }
+.vlabels div { flex: 1; min-width: 0; text-align: center; font-size: 11px; color: var(--muted); padding-top: 4px; line-height: 1.3; }
+.hrow { display: grid; grid-template-columns: minmax(100px, 190px) 1fr; gap: 12px; align-items: center; margin-bottom: 2px; min-height: 24px; }
+.hrow .lab { font-size: 13px; line-height: 1.3; }
+.hrow .track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hrow .bar { height: 18px; border-radius: 0 4px 4px 0; flex: none; }
+.hrow .num { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.hrow .num b { color: var(--text); font-weight: 500; }
+.hgrid { border-left: 1px solid var(--line); padding: 4px 0; }
+@media (max-width: 559px) { .hrow { grid-template-columns: 1fr; gap: 2px; margin-bottom: 8px; } }
+#tip { position: fixed; z-index: 10; pointer-events: none; display: none; max-width: 240px; padding: 4px 8px; font-size: 12px;
+  background: var(--text); color: var(--bg); border-radius: 6px; }
+label.f { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+input[type=search] { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+input[type=search]:focus-visible, button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.tw { overflow-x: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.n, th.n { text-align: right; }
+td.d { white-space: nowrap; }
+button.more { font: inherit; font-size: 12px; color: var(--text); background: var(--chip); border: 0; border-radius: 6px; padding: 6px 12px; margin-top: 12px; cursor: pointer; }
+.msg { color: var(--muted); }
+ul.cav { margin: 0; padding-left: 18px; } ul.cav li { margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="../../index.html">← Jimin Hyeon</a>
+<h1>Drug shortages in Canada</h1>
+<p class="muted lead" id="sub">Health Canada shortage reports</p>
+<p style="margin-top:16px" id="why">Drug shortages are a supply chain problem that patients feel directly. I pulled every shortage report filed with Health Canada to see which drugs run short, why, and for how long.</p>
+<noscript><p class="msg" style="margin-top:24px">This page draws its charts with JavaScript. Please enable it to see the data.</p></noscript>
+<p class="msg" id="err" role="alert" hidden style="margin-top:24px">Could not load data.json. Try reloading the page.</p>
+
+<div id="app" hidden>
+<div class="kpis" id="kpis"></div>
+
+<section id="c-year"><h2>Reports by start year</h2><p class="take" id="t-year"></p><div id="year"></div></section>
+<section id="c-reason"><h2>Why shortages happen</h2><p class="take" id="t-reason"></p><div id="reason"></div></section>
+<section id="c-atc"><h2>Therapeutic areas</h2><p class="take" id="t-atc"></p><div id="atc"></div></section>
+<section id="c-dur"><h2>How long shortages last</h2><p class="take" id="t-dur"></p><div id="dur"></div></section>
+
+<section id="active">
+  <h2>Active shortages</h2>
+  <p class="take" id="t-active"></p>
+  <label class="f" for="q">Filter by drug name</label>
+  <input type="search" id="q" autocomplete="off">
+  <div class="tw"><table>
+    <thead><tr><th>Drug</th><th class="n">Products</th><th class="n">Companies</th><th>Since</th><th>Main reason</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <p class="msg" id="none" hidden>No drugs match.</p>
+  <button class="more" id="more" type="button"></button>
+</section>
+
+<section id="method">
+  <h2>Method and caveats</h2>
+  <ul class="cav" id="cav"></ul>
+</section>
+</div>
+</main>
+<footer>© 2026 Jimin Hyeon</footer>
+<div id="tip" role="tooltip"></div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var MONL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var fmt = function (n) { return n.toLocaleString('en-CA'); };
+  var tip = $('tip');
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function bar(label, value, tipText) {
+    var b = el('div', 'bar');
+    b.tabIndex = 0;
+    b.setAttribute('role', 'img');
+    b.setAttribute('aria-label', label + ': ' + value);
+    b.dataset.tip = tipText || (label + ': ' + value);
+    return b;
+  }
+  function showTip(e) {
+    var t = e.target.closest ? e.target.closest('[data-tip]') : null;
+    if (!t) return;
+    tip.textContent = t.dataset.tip;
+    tip.style.display = 'block';
+    var r = t.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    var x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+    var y = r.top - h - 6; if (y < 8) y = r.bottom + 6;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  function hideTip() { tip.style.display = 'none'; }
+  ['mouseover', 'focusin'].forEach(function (n) { document.addEventListener(n, showTip); });
+  ['mouseout', 'focusout'].forEach(function (n) { document.addEventListener(n, hideTip); });
+  addEventListener('scroll', hideTip, { passive: true });
+
+  function vchart(host, items) { // items: {label, sub, value, partial}
+    var max = Math.max.apply(null, items.map(function (i) { return i.value; }));
+    var chart = el('div', 'vchart'), labs = el('div', 'vlabels');
+    items.forEach(function (i) {
+      var col = el('div', 'vcol');
+      col.appendChild(el('div', 'val', fmt(i.value)));
+      var b = bar(i.label, fmt(i.value) + (i.sub ? ' ' + i.sub : ''));
+      b.style.height = 'calc((100% - 20px) * ' + (i.value / max) + ')';
+      if (i.partial) b.classList.add('part');
+      col.appendChild(b); chart.appendChild(col);
+      var l = el('div', null, i.axis || i.label);
+      labs.appendChild(l);
+    });
+    host.appendChild(chart); host.appendChild(labs);
+  }
+  function hchart(host, items) { // items: {label, value, extra}
+    var max = Math.max.apply(null, items.map(function (i) { return i.value; }));
+    var grid = el('div', 'hgrid');
+    items.forEach(function (i) {
+      var row = el('div', 'hrow');
+      row.appendChild(el('div', 'lab', i.label));
+      var tr = el('div', 'track');
+      var b = bar(i.label, fmt(i.value), i.label + ': ' + fmt(i.value) + (i.extra ? ', ' + i.extra : ''));
+      b.style.width = 'calc((100% - 120px) * ' + (i.value / max) + ')';
+      b.style.minWidth = '2px';
+      tr.appendChild(b);
+      var n = el('span', 'num'); n.appendChild(el('b', null, fmt(i.value)));
+      if (i.extra) n.appendChild(document.createTextNode(' · ' + i.extra));
+      tr.appendChild(n); row.appendChild(tr); grid.appendChild(row);
+    });
+    host.appendChild(grid);
+  }
+
+  function render(d) {
+    var k = d.kpis, asOf = new Date(d.as_of + 'T00:00:00');
+    var asOfTxt = MONL[asOf.getMonth()] + ' ' + asOf.getDate() + ', ' + asOf.getFullYear();
+    $('sub').textContent = 'Health Canada shortage reports, up to ' + d.as_of;
+
+    [[fmt(k.active), 'Active shortages now'], [fmt(k.median_days), 'Median shortage length (days)'],
+     [k.pct_manufacturing + '%', 'Caused by manufacturing disruption'], [fmt(k.reports_since_2017), 'Reports since 2017']]
+      .forEach(function (p) { var t = el('div', 'kpi'); t.appendChild(el('b', null, p[0])); t.appendChild(el('span', null, p[1])); $('kpis').appendChild(t); });
+
+    var yrs = d.by_year, full = yrs.filter(function (y) { return !y.partial; });
+    var top = full.reduce(function (a, b) { return b.count > a.count ? b : a; });
+    $('t-year').textContent = 'Reports peaked in ' + top.year + ' at ' + fmt(top.count) + ', and ' + yrs[yrs.length - 1].year + ' is still counting.';
+    vchart($('year'), yrs.map(function (y) {
+      return { label: y.partial ? y.year + ' (to ' + MON[asOf.getMonth()] + ')' : String(y.year), axis: y.partial ? y.year + ' (to ' + MON[asOf.getMonth()] + ')' : String(y.year),
+               value: y.count, partial: y.partial, sub: y.partial ? 'reports so far' : 'reports' };
+    }));
+
+    $('t-reason').textContent = 'Manufacturing problems cause ' + k.pct_manufacturing + '% of shortage reports.';
+    hchart($('reason'), d.reasons.map(function (r) { return { label: r.label, value: r.count }; }));
+
+    var a0 = d.atc[0];
+    $('t-atc').textContent = a0.name + ' drugs have the most reports (' + fmt(a0.count) + '). Median length is shown after each count.';
+    hchart($('atc'), d.atc.map(function (a) { return { label: a.name, value: a.count, extra: a.median_days != null ? 'median ' + a.median_days + ' d' : '' }; }));
+
+    var db = d.duration_buckets, tot = db.reduce(function (s, b) { return s + b.count; }, 0);
+    var over3 = db.slice(3).reduce(function (s, b) { return s + b.count; }, 0);
+    $('t-dur').textContent = 'The typical shortage lasts ' + k.median_days + ' days, but ' + Math.round(100 * over3 / tot) + '% of ended ones run past three months.';
+    vchart($('dur'), db.map(function (b) { return { label: b.label, value: b.count, sub: 'resolved reports' }; }));
+
+    $('t-active').textContent = fmt(k.active) + ' active product reports across ' + fmt(d.active.length) + ' drugs.';
+    var all = d.active, shown = all, expanded = false;
+    function rows() {
+      var tb = $('rows'); tb.textContent = '';
+      var list = expanded ? shown : shown.slice(0, 25);
+      list.forEach(function (r) {
+        var tr = el('tr');
+        tr.appendChild(el('td', null, r.name));
+        tr.appendChild(el('td', 'n', fmt(r.products)));
+        tr.appendChild(el('td', 'n', fmt(r.companies)));
+        tr.appendChild(el('td', 'd', r.since || 'n/a'));
+        tr.appendChild(el('td', null, r.reason));
+        tb.appendChild(tr);
+      });
+      $('none').hidden = shown.length > 0;
+      $('more').hidden = shown.length <= 25;
+      $('more').textContent = expanded ? 'Show first 25' : 'Show all ' + fmt(shown.length);
+    }
+    $('more').addEventListener('click', function () { expanded = !expanded; rows(); });
+    $('q').addEventListener('input', function () {
+      var q = this.value.trim().toUpperCase();
+      shown = q ? all.filter(function (r) { return r.name.indexOf(q) !== -1; }) : all;
+      rows();
+    });
+    rows();
+
+    [ 'Reports are filed by manufacturers per product (DIN), so counts are product-level reports, not unique drugs.',
+      'Durations use reports with both an actual start and an actual end date. Negative durations are dropped as bad data.',
+      'Mandatory reporting started in March 2017. The year chart and the reports-since-2017 count start there; the other figures include the few hundred earlier reports.',
+      'Year counts use the actual start date, or the anticipated start date when there is none. ' + yrs[yrs.length - 1].year + ' is a partial year. Reports anticipated to start in later years are left out of the chart and the count.',
+      'Data as of ' + asOfTxt + '. There are also ' + fmt(k.discontinuations_total) + ' discontinuation reports, which this page does not chart.'
+    ].forEach(function (t) { $('cav').appendChild(el('li', null, t)); });
+    var li = el('li', null, 'Source: ');
+    var a = el('a', null, 'healthproductshortages.ca ↗'); a.href = 'https://healthproductshortages.ca'; a.target = '_blank'; a.rel = 'noopener';
+    li.appendChild(a); $('cav').appendChild(li);
+    $('app').hidden = false;
+  }
+
+  fetch('data.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(render).catch(function (e) { console.error(e); $('err').hidden = false; });
+})();
+</script>
+</body>
+</html>

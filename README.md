@@ -4,7 +4,7 @@ One page of plain HTML and one CSS file. No build step. Open `index.html` in a b
 
 ## Layout
 
-`index.html` holds everything: header, About, Work Experience, Education, Leadership, Skills and Contact. The Projects and Writing sections are written but commented out, so they stay hidden until there is something to show.
+`index.html` holds everything: header, About, Projects, Work Experience, Education, Leadership, Skills and Contact. The Writing section is written but commented out, so it stays hidden until there is a post.
 
 ## Change the photo
 
@@ -12,8 +12,8 @@ Replace `avatar.jpg` in the project root with a square photo.
 
 ## Add a project
 
-1. In `index.html`, remove the comment markers around the Projects section.
-2. Edit the year, title, links and description. Copy the `.row` block for each extra project.
+1. In `index.html`, copy one `.row` block in the Projects section.
+2. Edit the year, title, links and description.
 3. Put screenshots in `images/` and point each `img` at its file.
 
 ## Add a post
@@ -32,3 +32,11 @@ Put the file in the project root as `resume.pdf`, then uncomment the Resume (PDF
 2. Go to Settings > Pages.
 3. Choose to deploy from the `main` branch, root folder.
 4. Save. The site appears at the URL shown there.
+
+## Drug shortage project
+
+The page at `projects/drug-shortages/` reads `data.json` in the same folder. To refresh it:
+
+1. On healthproductshortages.ca, run a search and choose Export results, then unzip the download.
+2. In `projects/drug-shortages/`, run `python3 -I build_data.py <shortage_report_export.csv> <discontinuation_report_export.csv>`.
+3. Commit the new `data.json`. Keep the raw CSVs out of the project.
